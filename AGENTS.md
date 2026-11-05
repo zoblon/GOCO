@@ -36,3 +36,7 @@ GOCO_FOREGROUND=1 PORT=3999 GOCO_TEST_FIXTURES=1 GOCO_JOURNAL_DIR=$(mktemp -d) n
 - **AI exclusion:** the setting `aiExcludeTerms` (comma-separated, case-insensitive "name contains") is enforced on the server (`buildAiCandidates`, `normalizeMatches`); excluded terms are never sent to OpenAI. The AI cache key includes the setting.
 - **Data locations:** settings in browser localStorage (`goco-settings`, `goco-mappings`, `goco-sync-ledger`, `goco-drafts`, `goco-ai-cache`), journal in `~/Library/Application Support/GOCO-Desktop`.
 - Keep the repository free of personal or company-specific data (names, customers, internal paths, keys). Use neutral sample data such as "Beispielprojekt".
+
+## Dashboard refresh
+
+The date-navigation action »Aktualisieren« clears the calendar caches and forces a fresh assigned-project request (`refresh=1`). Keep this behavior aligned with GOCO+. Run `node --test test/refresh.test.js` for the browser workflow regression tests.

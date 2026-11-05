@@ -17,7 +17,7 @@ Hinterlege beim ersten Start den geheimen iCal-Link deines Google Kalenders, dei
 
 ## Zeiterfassung
 
-Prüfe die Kalendereinträge und ihre Projektzuordnungen. Mit »In MOCO eintragen« überträgst du die ausgewählten Einträge. Vorhandene MOCO-Buchungen werden beim Laden und beim Tageswechsel eingelesen und vor einer Buchung erneut geprüft. »Kalender aktualisieren« lädt Änderungen aus deinem Kalender. Neu angelegte Projekte kannst du bei Bedarf in den Einstellungen über »Projekte aktualisieren« sofort laden.
+Prüfe die Kalendereinträge und ihre Projektzuordnungen. Mit »In MOCO eintragen« überträgst du die ausgewählten Einträge. Vorhandene MOCO-Buchungen werden beim Laden und beim Tageswechsel eingelesen und vor einer Buchung erneut geprüft. »Aktualisieren« lädt Änderungen aus deinem Kalender und die zugewiesenen MOCO-Projekte ohne Zwischenspeicher neu. Dadurch kannst du gerade in MOCO angelegte Projekte direkt auswählen. Manuelle Zuordnungen und bearbeitete Texte bleiben erhalten. In den Einstellungen kannst du über »Projekte aktualisieren« weiterhin nur die Projektliste neu laden.
 
 ## KI-Zuordnung und Ausschluss von Projekten
 

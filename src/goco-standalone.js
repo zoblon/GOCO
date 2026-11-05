@@ -66,7 +66,7 @@ function handoffToLaunchd() {
 
 if (require.main === module && handoffToLaunchd()) process.exit(0);
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.2';
 const PORT = process.env.PORT || 3457;
 const UPSTREAM_TIMEOUT_MS = Math.max(100, Number(process.env.GOCO_UPSTREAM_TIMEOUT_MS) || 20000);
 const DEBUG = process.env.GOCO_DEBUG === '1';
@@ -806,7 +806,7 @@ function renderDashboard(app) {
   // Date nav
   let dateNav = '<div class="flex items-end justify-between mb-10"><div><span class="flex items-center gap-2" style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.15em;font-weight:600;color:var(--gold);margin-bottom:0.5rem;height:1.125rem;'+(isToday(d)?'':'visibility:hidden')+'">'+(isToday(d)?'<span style="width:6px;height:6px;border-radius:50%;background:var(--gold)" class="anim-pulse"></span>Heute':'&nbsp;')+'</span><h1 style="font-size:clamp(2.5rem,5vw,3.5rem);font-weight:300;color:var(--navy);line-height:1;letter-spacing:-0.03em">'+dayNum+'.</h1><p style="color:var(--ink-muted);font-size:0.875rem;margin-top:0.25rem">'+esc(dayRest)+'</p></div><div class="flex items-center gap-1">'+(isToday(d)?'':'<button class="btn-ghost" style="font-size:0.75rem;margin-right:0.5rem" onclick="goToToday()">Heute</button>')+'<button onclick="navDate(-1)" style="width:2.5rem;height:2.5rem;border-radius:0.75rem;display:flex;align-items:center;justify-content:center;color:var(--ink-muted);background:transparent;border:none;cursor:pointer;transition:all 0.2s" onmouseover="this.style.background=&apos;var(--btn-ghost-hover)&apos;" onmouseout="this.style.background=&apos;transparent&apos;"><svg style="width:1.25rem;height:1.25rem" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg></button><button onclick="navDate(1)" style="width:2.5rem;height:2.5rem;border-radius:0.75rem;display:flex;align-items:center;justify-content:center;color:var(--ink-muted);background:transparent;border:none;cursor:pointer;transition:all 0.2s" onmouseover="this.style.background=&apos;var(--btn-ghost-hover)&apos;" onmouseout="this.style.background=&apos;transparent&apos;"><svg style="width:1.25rem;height:1.25rem" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg></button></div></div>';
   const refreshIcon = '<svg class="'+(state.calendarRefreshing?'anim-spin':'')+'" style="width:0.875rem;height:0.875rem;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>';
-  const refreshButton = '<button id="calendar-refresh-btn" class="btn-ghost calendar-refresh-btn" onclick="hardReload()" aria-label="Kalender aktualisieren" '+(state.calendarRefreshing?'disabled':'')+'>'+refreshIcon+'<span class="refresh-label">'+(state.calendarRefreshing?'Aktualisiere …':(state.calendarRefreshResult||'Kalender aktualisieren'))+'</span></button>';
+  const refreshButton = '<button id="calendar-refresh-btn" class="btn-ghost calendar-refresh-btn" onclick="hardReload()" aria-label="Kalender und MOCO-Projekte aktualisieren" title="Kalender und MOCO-Projekte aktualisieren" '+(state.calendarRefreshing?'disabled':'')+'>'+refreshIcon+'<span class="refresh-label">'+(state.calendarRefreshing?'Aktualisiere …':(state.calendarRefreshResult||'Aktualisieren'))+'</span></button>';
   dateNav = dateNav
     .replace('<div class="flex items-center gap-1">', '<div class="flex items-center gap-1">'+refreshButton)
     .replace('<button onclick="navDate(-1)"', '<button aria-label="Vorheriger Tag" onclick="navDate(-1)"')
@@ -960,8 +960,8 @@ function updateRefreshButtonInPlace() {
   if (!btn) return;
   btn.disabled = state.calendarRefreshing;
   var icon = '<svg class="'+(state.calendarRefreshing?'anim-spin':'')+'" style="width:0.875rem;height:0.875rem;flex-shrink:0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>';
-  btn.innerHTML = icon + '<span class="refresh-label">' + (state.calendarRefreshing ? 'Aktualisiere …' : (state.calendarRefreshResult || 'Kalender aktualisieren')) + '</span>';
-  btn.setAttribute('aria-label', state.calendarRefreshing ? 'Kalender wird aktualisiert' : 'Kalender aktualisieren');
+  btn.innerHTML = icon + '<span class="refresh-label">' + (state.calendarRefreshing ? 'Aktualisiere …' : (state.calendarRefreshResult || 'Aktualisieren')) + '</span>';
+  btn.setAttribute('aria-label', state.calendarRefreshing ? 'Kalender und MOCO-Projekte werden aktualisiert' : 'Kalender und MOCO-Projekte aktualisieren');
 }
 window.navDate = function(off) {
   const d = new Date(state.currentDate); d.setDate(d.getDate() + off);

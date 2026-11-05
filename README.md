@@ -50,7 +50,7 @@ GOCO then starts a local server and opens `http://localhost:3457` in your defaul
 
 ## Usage
 
-Open `GOCO.app` whenever you want to book time. Check the day's entries and their project assignments, then click **In MOCO eintragen**. *Kalender aktualisieren* reloads the calendar, *Projekte aktualisieren* (settings) reloads the MOCO projects. The server keeps running in the background until you log out or restart; opening the app again only opens the browser. To stop it earlier:
+Open `GOCO.app` whenever you want to book time. Check the day's entries and their project assignments, then click **In MOCO eintragen**. *Aktualisieren* reloads both the calendar and assigned MOCO projects, bypassing their caches. Newly created projects become available immediately. *Projekte aktualisieren* in settings refreshes only the project list. The server keeps running in the background until you log out or restart; opening the app again only opens the browser. To stop it earlier:
 
 ```bash
 launchctl remove io.github.zoblon.goco.server

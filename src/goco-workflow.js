@@ -3,7 +3,18 @@
 const WF=GOCO_SYNC_CORE;
 const workflow={generation:0,loadedKey:null,raw:[],plan:null,reconciled:null,projectsKey:null,projectsAt:0,mocoFresh:false,calendarFresh:false,aiInflight:new Map(),mocoOpen:false,notice:''};
 function readStore(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback;}catch{return fallback;}}
-function writeStore(key,value){localStorage.setItem(key,JSON.stringify(value));}
+function isStorageQuota(e){return e?.name==='QuotaExceededError'||e?.name==='NS_ERROR_DOM_QUOTA_REACHED';}
+function writeStore(key,value){const text=JSON.stringify(value);try{localStorage.setItem(key,text);}catch(e){if(!isStorageQuota(e)||key==='goco-ai-cache')throw e;localStorage.removeItem('goco-ai-cache');localStorage.setItem(key,text);}}
+async function compactAiKey(key){const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));return 'v2:'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');}
+function persistAiCache(cache){
+  const now=Date.now();let rows=Object.entries(cache).filter(([,v])=>v&&Number.isFinite(v.at)&&now-v.at<(v.match?30*86400000:3600000)).sort((a,b)=>b[1].at-a[1].at).slice(0,500);
+  while(true){const text=JSON.stringify(Object.fromEntries(rows));if(text.length<=262144){try{localStorage.setItem('goco-ai-cache',text);return;}catch(e){if(!isStorageQuota(e))throw e;localStorage.removeItem('goco-ai-cache');if(!rows.length)return;}}rows=rows.slice(0,Math.floor(rows.length/2));}
+}
+async function loadAiCache(){
+  const raw=readStore('goco-ai-cache',{}),cache={};
+  for(const [key,value] of Object.entries(raw&&typeof raw==='object'?raw:{})){if(!value||!Number.isFinite(value.at)||Date.now()-value.at>=(value.match?30*86400000:3600000))continue;const compact=/^v2:[a-f0-9]{64}$/.test(key)?key:await compactAiKey(key);if(!cache[compact]||cache[compact].at<value.at)cache[compact]=value;}
+  persistAiCache(cache);return cache;
+}
 function workflowCtx(){const s=state.settings||{};return {account:s.mocoSubdomain,userId:s.mocoUserId,date:formatDate(state.currentDate),calendarId:s.calendarId||'calendar-1'};}
 function dayKey(){return WF.ctxKey(workflowCtx());}
 function accountKey(){const c=workflowCtx();return c.account+'|'+c.userId;}
@@ -22,15 +33,47 @@ function groupsFromEvents(events,ctx,projects){const groups=new Map();for(const 
 async function ensureMocoIdentity(s){if(s.mocoAuthenticatedUserId)return s;const session=await localRequest('/moco/session',{settings:s,credentials:{account:s.mocoSubdomain,key:s.mocoApiKey,userId:null}});const authId=session.user?.id??session.id;if(!authId)throw new Error('MOCO-Sitzung enthält keine Nutzer-ID.');const next={...s,mocoAuthenticatedUserId:authId};state.settings=saveSettings(next);return next;}
 fetchDashboardData=async function(soft){if(state.syncing)return;saveDraft();const generation=++workflow.generation,ctx=workflowCtx(),key=WF.ctxKey(ctx);let s={...state.settings};const same=key===workflow.loadedKey;state.dataLoading=!same;workflow.mocoFresh=false;workflow.calendarFresh=false;state.error='';if(!same){state.entries=[];state.mocoActivities=[];workflow.raw=[];workflow.plan=null;}render();try{s=await ensureMocoIdentity(s);const [cal,activities,projects]=await Promise.all([localRequest('/calendar',{method:'POST',body:{url:s.icalUrl,date:ctx.date},settings:s}),localRequest('/moco/activities?date='+ctx.date,{settings:s}),projectsFor(s)]);if(generation!==workflow.generation||key!==dayKey())return;state.projects=projects;workflow.projectsKey=s.mocoSubdomain+'|'+s.mocoUserId;workflow.projectsAt=Date.now();workflow.raw=groupsFromEvents(cal.events||[],ctx,projects);workflow.loadedKey=key;state.mocoActivities=activities;workflow.mocoFresh=true;workflow.calendarFresh=true;state.mocoError=null;reconcileLocal();state.dataLoading=false;render();runAiMatching();}catch(e){if(generation!==workflow.generation||key!==dayKey())return;state.dataLoading=false;state.error='Daten konnten nicht aktualisiert werden: '+e.message;state.mocoError='Letzter Stand ist veraltet. Buchung bleibt gesperrt.';render();}};
 window.refreshMocoDay=async function(){if(state.syncing)return;saveDraft();const generation=workflow.generation,ctx=workflowCtx(),s={...state.settings};workflow.mocoFresh=false;updateWorkflowUI();try{const activities=await localRequest('/moco/activities?date='+ctx.date,{settings:s});if(generation!==workflow.generation||WF.ctxKey(ctx)!==dayKey())return;state.mocoActivities=activities;workflow.mocoFresh=true;state.mocoError=null;reconcileLocal();workflow.notice='MOCO aktualisiert';renderStable();}catch(e){if(generation!==workflow.generation)return;state.mocoError=e.message;workflow.notice='MOCO-Stand veraltet: '+e.message;updateWorkflowUI();}};
-window.hardReload=async function(){if(state.syncing||state.calendarRefreshing)return;saveDraft();const gen=workflow.generation,ctx=workflowCtx(),s={...state.settings};state.calendarRefreshing=true;state.calendarRefreshResult='';updateRefreshButtonInPlace();try{await localRequest('/cache/clear',{method:'POST',body:{}});const cal=await localRequest('/calendar',{method:'POST',body:{url:s.icalUrl,date:ctx.date},settings:s});if(gen!==workflow.generation||WF.ctxKey(ctx)!==dayKey())return;workflow.raw=groupsFromEvents(cal.events||[],ctx,state.projects);workflow.calendarFresh=true;reconcileLocal();state.error='';state.calendarRefreshResult='Aktualisiert';renderStable();runAiMatching();}catch(e){workflow.calendarFresh=false;state.error='Kalender konnte nicht aktualisiert werden: '+e.message;renderStable();}finally{state.calendarRefreshing=false;updateRefreshButtonInPlace();clearTimeout(state.calendarRefreshResetTimer);state.calendarRefreshResetTimer=setTimeout(()=>{state.calendarRefreshResult='';updateRefreshButtonInPlace();},3000);}};
+window.hardReload=async function(){
+  if(state.syncing||state.calendarRefreshing)return;
+  saveDraft();
+  const gen=workflow.generation,ctx=workflowCtx(),s={...state.settings};
+  state.calendarRefreshing=true;state.calendarRefreshResult='';updateRefreshButtonInPlace();
+  try{
+    await localRequest('/cache/clear',{method:'POST',body:{}});
+    const [cal,projects]=await Promise.all([
+      localRequest('/calendar',{method:'POST',body:{url:s.icalUrl,date:ctx.date},settings:s}),
+      projectsFor(s,true),
+    ]);
+    if(gen!==workflow.generation||WF.ctxKey(ctx)!==dayKey())return;
+    // Preserve edits made while the requests were in flight.
+    saveDraft();
+    state.projects=projects;workflow.projectsKey=accountKey();workflow.projectsAt=Date.now();
+    workflow.raw=groupsFromEvents(cal.events||[],ctx,projects);
+    workflow.calendarFresh=true;reconcileLocal();state.error='';
+    state.calendarRefreshResult='Aktualisiert';renderStable();runAiMatching();
+  }catch(e){
+    if(gen!==workflow.generation||WF.ctxKey(ctx)!==dayKey())return;
+    workflow.calendarFresh=false;
+    state.error='Kalender und Projekte konnten nicht aktualisiert werden: '+e.message;
+    renderStable();
+  }finally{
+    state.calendarRefreshing=false;updateRefreshButtonInPlace();
+    clearTimeout(state.calendarRefreshResetTimer);
+    state.calendarRefreshResetTimer=setTimeout(()=>{state.calendarRefreshResult='';updateRefreshButtonInPlace();},3000);
+  }
+};
 window.refreshProjects=async function(){if(state.syncing)return;const gen=workflow.generation,s={...state.settings};try{const projects=await projectsFor(s,true);if(gen!==workflow.generation)return;state.projects=projects;workflow.projectsAt=Date.now();workflow.projectsKey=accountKey();reconcileLocal();workflow.notice='Projekte aktualisiert';renderStable();}catch(e){workflow.notice=e.message;updateWorkflowUI();}};
 function aiKey(e){return JSON.stringify([accountKey(),WF.norm(e.summary),state.projects.map(p=>[p.id,p.name,p.active,p.tasks]),getMappings(),String(state.settings?.aiExcludeTerms||'').trim().toLowerCase(),'prompt-3','gpt-6-luna']);}
 runAiMatching=async function(){
   const s={...state.settings};if(!s.aiProvider||!s.aiApiKey||state.syncing)return;
-  const gen=workflow.generation,cache=readStore('goco-ai-cache',{});
+  const gen=workflow.generation,cache=await loadAiCache();if(gen!==workflow.generation||state.syncing)return;
   const pending=state.entries.filter(e=>!e.aiPending&&!e.isSynced&&!e.isHidden&&e.isSelected&&!e.projectId&&!findMapping(e.summary));
+  const keys=new Map(await Promise.all(pending.map(async e=>[e.sourceKey,await compactAiKey(aiKey(e))])));if(gen!==workflow.generation||state.syncing)return;
   const uncached=[];
-  for(const e of pending){const k=aiKey(e),hit=cache[k];if(hit&&Date.now()-hit.at<(hit.match?30*86400000:3600000)){
+  for(const old of pending){
+    const e=state.entries.find(e=>e.sourceKey===old.sourceKey);
+    if(!e||e.projectId||e.isSynced||e.isHidden||!e.isSelected||findMapping(e.summary))continue;
+    const k=keys.get(e.sourceKey),hit=cache[k];if(hit&&Date.now()-hit.at<(hit.match?30*86400000:3600000)){
     const m=hit.match&&resolveProject(hit.match.projectId,hit.match.taskId);
     if(m){Object.assign(e,m,{aiSuggested:true,aiPending:false});updateAiEntryInPlace(e,state.entries.indexOf(e));continue;}
     if(!hit.match)continue;
@@ -38,17 +81,17 @@ runAiMatching=async function(){
   if(!uncached.length){saveDraft();reconcileLocal();updateWorkflowUI();return;}
   state.aiWarning='';updateAlertsInPlace();
   for(const e of uncached){e.aiPending=true;e.aiGeneration=gen;updateAiEntryInPlace(e,state.entries.indexOf(e));}
-  const key=uncached.map(aiKey).sort().join('|');let promise=workflow.aiInflight.get(key);
+  const key=uncached.map(e=>keys.get(e.sourceKey)).sort().join('|');let promise=workflow.aiInflight.get(key);
   if(!promise){promise=localRequest('/ai/match',{method:'POST',body:{provider:s.aiProvider,apiKey:s.aiApiKey,excludeTerms:s.aiExcludeTerms||'',entries:uncached.map(e=>({key:e.sourceKey,summary:e.summary})),projects:state.projects,examples:getMappings().slice(0,30)},settings:s});workflow.aiInflight.set(key,promise);}
   try{
     const result=await promise;if(gen!==workflow.generation||state.syncing)return;
     if(!Array.isArray(result.matches))throw new Error('Keine gültige Antwort von der KI.');
     for(const old of uncached){const e=state.entries.find(e=>e.sourceKey===old.sourceKey);if(!e||e.projectId||e.isHidden||!e.isSelected||e.isSynced)continue;
       const match=result.matches.find(m=>m.key===e.sourceKey),m=match&&resolveProject(match.projectId,match.taskId);
-      cache[aiKey(e)]={at:Date.now(),match:m?{projectId:m.projectId,taskId:m.taskId}:null};
+      cache[keys.get(e.sourceKey)]={at:Date.now(),match:m?{projectId:m.projectId,taskId:m.taskId}:null};
       if(m)Object.assign(e,m,{aiSuggested:true});
     }
-    writeStore('goco-ai-cache',Object.fromEntries(Object.entries(cache).filter(([,v])=>Date.now()-v.at<30*86400000).sort((a,b)=>b[1].at-a[1].at).slice(0,500)));
+    persistAiCache(cache);
   }catch(e){if(gen===workflow.generation){state.aiWarning='KI-Zuordnung fehlgeschlagen: '+e.message;updateAlertsInPlace();}}
   finally{
     if(workflow.aiInflight.get(key)===promise)workflow.aiInflight.delete(key);

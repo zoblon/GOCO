@@ -50,7 +50,7 @@ Danach startet GOCO einen lokalen Server und öffnet `http://localhost:3457` im 
 
 ## Bedienung
 
-`GOCO.app` öffnen, wenn du Zeit buchen willst. Einträge des Tages und ihre Projektzuordnungen prüfen, dann **In MOCO eintragen** klicken. *Kalender aktualisieren* lädt den Kalender neu, *Projekte aktualisieren* (Einstellungen) die MOCO-Projekte. Der Server läuft im Hintergrund bis zur Abmeldung oder zum Neustart; ein erneutes Öffnen der App öffnet nur den Browser. Zum früheren Beenden:
+`GOCO.app` öffnen, wenn du Zeit buchen willst. Einträge des Tages und ihre Projektzuordnungen prüfen, dann **In MOCO eintragen** klicken. *Aktualisieren* lädt Kalender und zugewiesene MOCO-Projekte ohne Zwischenspeicher neu. Neu angelegte Projekte stehen dadurch sofort zur Auswahl. *Projekte aktualisieren* in den Einstellungen lädt nur die Projektliste. Der Server läuft im Hintergrund bis zur Abmeldung oder zum Neustart; ein erneutes Öffnen der App öffnet nur den Browser. Zum früheren Beenden:
 
 ```bash
 launchctl remove io.github.zoblon.goco.server
