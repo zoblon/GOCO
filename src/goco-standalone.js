@@ -38,17 +38,58 @@ const testCounters = {calendar:0,mocoReads:0,projects:0,commits:0,ai:0};
 
 const LAUNCHD_LABEL = 'io.github.zoblon.goco.server';
 const LAUNCHD_CHILD_ARG = '--goco-launchd-child';
+const PORT = process.env.PORT || 3457;
+const LAUNCHER_LOG_PATH = path.join(os.tmpdir(), 'GOCO-Desktop.log');
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// Asks the server on `port` for its start page. Returns 'ok' (any HTTP answer),
+// 'refused' (nothing listens) or 'hung' (the port accepts connections but no answer
+// arrives in time: the process is alive, its event loop is stuck).
+function probeServer(port, timeoutSeconds = 2) {
+  const result = spawnSync('/usr/bin/curl', [
+    '-s', '-o', '/dev/null', '-m', String(timeoutSeconds), `http://127.0.0.1:${port}/`,
+  ], { stdio: 'ignore' });
+  if (result.status === 0) return 'ok';
+  if (result.status === 7) return 'refused';
+  return 'hung';
+}
+
+// A service that is still starting refuses connections for a moment, so 'refused' is
+// retried; 'ok' and 'hung' are final.
+function waitForServer(port, { attempts = 6, delayMs = 500, timeoutSeconds = 2 } = {}) {
+  let state = 'refused';
+  for (let i = 0; i < attempts; i++) {
+    state = probeServer(port, timeoutSeconds);
+    if (state !== 'refused') return state;
+    if (i < attempts - 1) sleepSync(delayMs);
+  }
+  return state;
+}
+
+function launcherLog(message) {
+  console.error(message);
+  try { require('fs').appendFileSync(LAUNCHER_LOG_PATH, `${new Date().toISOString()} ${message}\n`); } catch {}
+}
 
 function handoffToLaunchd() {
   if (process.env.GOCO_FOREGROUND === '1' || process.argv.includes(LAUNCHD_CHILD_ARG)) return false;
 
   const serviceTarget = `gui/${process.getuid()}/${LAUNCHD_LABEL}`;
-  const existingJob = spawnSync('/bin/launchctl', ['print', serviceTarget], { stdio: 'ignore' });
-  if (existingJob.status === 0) {
-    return true;
+  const jobExists = () => spawnSync('/bin/launchctl', ['print', serviceTarget], { stdio: 'ignore' }).status === 0;
+  if (jobExists()) {
+    // Reuse a running service only when it answers. A service that hangs (or whose
+    // process is gone) would otherwise block every later start of the app.
+    const state = waitForServer(PORT);
+    if (state === 'ok') return true;
+    launcherLog(`[Launcher] Dienst ${LAUNCHD_LABEL} antwortet nicht (${state}); er wird neu gestartet.`);
+    spawnSync('/bin/launchctl', ['remove', LAUNCHD_LABEL], { stdio: 'ignore' });
+    for (let i = 0; i < 20 && (jobExists() || probeServer(PORT, 1) !== 'refused'); i++) sleepSync(250);
   }
 
-  const logPath = path.join(os.tmpdir(), 'GOCO-Desktop.log');
+  const logPath = LAUNCHER_LOG_PATH;
   const result = spawnSync('/bin/launchctl', [
     'submit', '-l', LAUNCHD_LABEL,
     '-o', logPath,
@@ -66,8 +107,7 @@ function handoffToLaunchd() {
 
 if (require.main === module && handoffToLaunchd()) process.exit(0);
 
-const APP_VERSION = '1.9.2';
-const PORT = process.env.PORT || 3457;
+const APP_VERSION = '1.9.3';
 const UPSTREAM_TIMEOUT_MS = Math.max(100, Number(process.env.GOCO_UPSTREAM_TIMEOUT_MS) || 20000);
 const DEBUG = process.env.GOCO_DEBUG === '1';
 const debugLog = (...args) => { if (DEBUG) console.log(...args); };
@@ -2281,4 +2321,4 @@ if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
   console.log('');
 });
 
-module.exports={APP_HTML,server,parseICS,parseExcludeTerms,isExcludedProject,buildAiCandidates,buildAiSystemText,normalizeMatches};
+module.exports={APP_HTML,server,parseICS,probeServer,waitForServer,parseExcludeTerms,isExcludedProject,buildAiCandidates,buildAiSystemText,normalizeMatches};
